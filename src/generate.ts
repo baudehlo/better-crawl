@@ -11,7 +11,7 @@ import { runCodegenCall, type CodegenOutput } from './codegen/codegen.js';
 import { buildCodegenSystemPrompt, buildCodegenUserMessage } from './codegen/prompts.js';
 import { GenerationFailedError } from './errors.js';
 import { CrawlHandle, type HandleController } from './handle.js';
-import { createLlmClient, type LlmUsage } from './llm/client.js';
+import { createLlmClient, type LlmUsage, usageOf } from './llm/client.js';
 import { DEFAULT_LIMITS } from './runtime/execute.js';
 import type { ScoutFindings } from './scout/findings.js';
 import { runScout } from './scout/scout.js';
@@ -108,6 +108,7 @@ export async function runGeneration(
     });
 
     let output: CodegenOutput;
+    let assistantContent: string;
     try {
       const call = await runCodegenCall({
         llm,
@@ -116,6 +117,7 @@ export async function runGeneration(
         signal: ctl.signal,
       });
       output = call.output;
+      assistantContent = call.assistantContent;
       addUsage(call.usage);
       ctl.emit({
         type: 'llm-usage',
@@ -124,6 +126,12 @@ export async function runGeneration(
         outputTokens: call.usage.outputTokens,
       });
     } catch (err) {
+      // A failed call still cost tokens: count them when the error carries them.
+      const spent = usageOf(err);
+      if (spent) {
+        addUsage(spent);
+        ctl.emit({ type: 'llm-usage', phase, inputTokens: spent.inputTokens, outputTokens: spent.outputTokens });
+      }
       // Truncated/refused output is repair-eligible like any other failure.
       if (attempt >= totalAttempts) throw err;
       messages.push({
@@ -194,9 +202,9 @@ export async function runGeneration(
     ctl.emit({
       type: 'log',
       level: 'warn',
-      message: `self-test failed (attempt ${attempt}/${totalAttempts})`,
+      message: `self-test failed (attempt ${attempt}/${totalAttempts}): ${failureSummary(result)}`,
     });
-    messages.push({ role: 'assistant', content: JSON.stringify(output) });
+    messages.push({ role: 'assistant', content: assistantContent });
     messages.push({
       role: 'user',
       content: `${digest}\n\nFix the problem and return the complete corrected JSON object (full code, not a diff).`,
@@ -209,6 +217,19 @@ export async function runGeneration(
     lastArtifact,
     reports,
   );
+}
+
+/** One line for the host's log: why this attempt failed (lint errors, or the run's error and failed assertions). */
+function failureSummary(result: SelfTestResult): string {
+  if (result.lintErrors.length > 0) return `lint: ${result.lintErrors.join('; ')}`.slice(0, 1_000);
+  const report = result.report;
+  if (!report) return 'no report';
+  const parts = [
+    ...(report.runtimeError ? [`error: ${report.runtimeError.message}`] : []),
+    ...report.assertionFailures.map((f) => `assertion ${JSON.stringify(f.assertion)}: ${f.actual}`),
+    `items ${JSON.stringify(report.itemCounts)}`,
+  ];
+  return parts.join('; ').slice(0, 1_000);
 }
 
 function describeModel(model: GenerateOptions['model']): string {

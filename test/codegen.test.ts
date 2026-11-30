@@ -9,7 +9,7 @@ const MODEL = 'fake-model' as never;
 
 const VALID_OUTPUT = {
   engine: 'cheerio',
-  selectors: { row: { css: 'li.row', description: 'rows', expect: 'many' } },
+  selectors: [{ name: 'row', css: 'li.row', description: 'rows', expect: 'many' }],
   inputs: [],
   assertions: [],
   code: 'export default async function crawl(ctx) {}\n',
@@ -19,14 +19,18 @@ const VALID_OUTPUT = {
 describe('runCodegenCall', () => {
   it('parses the structured output (works without a signal)', async () => {
     const fake = new FakeLlm({ objects: [VALID_OUTPUT] });
-    const { output, usage } = await runCodegenCall({
+    const { output, usage, assistantContent } = await runCodegenCall({
       llm: fake,
       model: MODEL,
       messages: [{ role: 'user', content: 'write it' }],
     });
     expect(output.code).toContain('export default');
+    // the model answers with a selector list; callers get the manifest's name-keyed table
+    expect(output.selectors).toEqual({ row: { css: 'li.row', description: 'rows', expect: 'many' } });
     expect(usage.inputTokens).toBeGreaterThan(0);
     expect(fake.objectCalls[0]?.maxOutputTokens).toBe(64_000);
+    // repair turns replay the answer in the shape the schema asked for
+    expect(JSON.parse(assistantContent)).toEqual(VALID_OUTPUT);
   });
 
   it('passes an abort signal through when given', async () => {

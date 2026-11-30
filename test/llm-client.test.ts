@@ -7,9 +7,10 @@ vi.mock('ai', () => ({
   generateText,
   Output: { object: (opts: unknown) => ({ __output: opts }) },
   stepCountIs: (n: number) => ({ __stopWhen: n }),
+  ToolChoiceViolationError: { isInstance: (err: unknown) => (err as Error | undefined)?.name === 'AI_ToolChoiceViolationError' },
 }));
 
-const { createLlmClient } = await import('../src/llm/client.js');
+const { createLlmClient, usageOf } = await import('../src/llm/client.js');
 const { GenerationRefusedError } = await import('../src/errors.js');
 
 const MODEL = 'fake-model' as never;
@@ -23,7 +24,7 @@ describe('createLlmClient().runAgentLoop', () => {
     generateText.mockResolvedValue({
       finishReason: 'stop',
       totalUsage: { inputTokens: 11, outputTokens: 22 },
-      steps: [1, 2, 3],
+      steps: [1, 2, 3], response: { messages: [] },
     });
     const client = createLlmClient();
     const onStepFinish = vi.fn();
@@ -37,13 +38,17 @@ describe('createLlmClient().runAgentLoop', () => {
       onStepFinish,
       signal,
     });
-    expect(result).toEqual({ usage: { inputTokens: 11, outputTokens: 22 }, steps: 3 });
+    expect(result).toEqual({ usage: { inputTokens: 11, outputTokens: 22 }, steps: 3, messages: [{ role: 'user', content: 'go' }] });
     const call = generateText.mock.calls[0]?.[0] as Record<string, unknown>;
     expect(call.system).toBe('sys');
+    expect(call.messages).toEqual([{ role: 'user', content: 'go' }]);
     // the caller signal is merged with the hang-breaker timeout
     expect(call.abortSignal).toBeInstanceOf(AbortSignal);
     expect((call.abortSignal as AbortSignal).aborted).toBe(false);
-    expect(call.onStepFinish).toBe(onStepFinish);
+    // the loop counts each step's tokens, then hands the step to the caller
+    const step = { usage: { inputTokens: 1, outputTokens: 2 }, response: { messages: [] } };
+    await (call.onStepFinish as (s: unknown) => Promise<void>)(step);
+    expect(onStepFinish).toHaveBeenCalledWith(step);
     expect(call.stopWhen).toEqual({ __stopWhen: 5 });
   });
 
@@ -51,7 +56,7 @@ describe('createLlmClient().runAgentLoop', () => {
     generateText.mockResolvedValue({
       finishReason: 'stop',
       totalUsage: {},
-      steps: [],
+      steps: [], response: { messages: [] },
     });
     const client = createLlmClient();
     const result = await client.runAgentLoop({
@@ -64,14 +69,13 @@ describe('createLlmClient().runAgentLoop', () => {
     expect(result.usage).toEqual({ inputTokens: 0, outputTokens: 0 });
     const call = generateText.mock.calls[0]?.[0] as Record<string, unknown>;
     expect(call.abortSignal).toBeInstanceOf(AbortSignal); // timeout signal is always attached
-    expect('onStepFinish' in call).toBe(false);
   });
 
   it('throws GenerationRefusedError on a content filter', async () => {
     generateText.mockResolvedValue({
       finishReason: 'content-filter',
       totalUsage: { inputTokens: 1, outputTokens: 1 },
-      steps: [],
+      steps: [], response: { messages: [] },
     });
     const client = createLlmClient();
     await expect(
@@ -82,7 +86,7 @@ describe('createLlmClient().runAgentLoop', () => {
 
 describe('createLlmClient().runAgentLoop finalTool', () => {
   it('forces the named tool on the last steps of the budget, and only there', async () => {
-    generateText.mockResolvedValue({ finishReason: 'stop', totalUsage: {}, steps: [] });
+    generateText.mockResolvedValue({ finishReason: 'stop', totalUsage: {}, steps: [], response: { messages: [] } });
     const client = createLlmClient();
     await client.runAgentLoop({ model: MODEL, system: 's', prompt: 'p', tools: {}, maxSteps: 40, finalTool: 'report_findings' });
     const call = generateText.mock.calls[0]?.[0] as {
@@ -95,7 +99,7 @@ describe('createLlmClient().runAgentLoop finalTool', () => {
   });
 
   it('with an input-token budget: stops when it is spent and forces the named tool while three more steps still fit', async () => {
-    generateText.mockResolvedValue({ finishReason: 'stop', totalUsage: {}, steps: [] });
+    generateText.mockResolvedValue({ finishReason: 'stop', totalUsage: {}, steps: [], response: { messages: [] } });
     const client = createLlmClient();
     await client.runAgentLoop({ model: MODEL, system: 's', prompt: 'p', tools: {}, maxSteps: 60, finalTool: 'report_findings', maxInputTokens: 300_000 });
     const call = generateText.mock.calls[0]?.[0] as {
@@ -116,7 +120,7 @@ describe('createLlmClient().runAgentLoop finalTool', () => {
   });
 
   it('omits prepareStep when no finalTool is set', async () => {
-    generateText.mockResolvedValue({ finishReason: 'stop', totalUsage: {}, steps: [] });
+    generateText.mockResolvedValue({ finishReason: 'stop', totalUsage: {}, steps: [], response: { messages: [] } });
     const client = createLlmClient();
     await client.runAgentLoop({ model: MODEL, system: 's', prompt: 'p', tools: {}, maxSteps: 5 });
     const call = generateText.mock.calls[0]?.[0] as Record<string, unknown>;
@@ -230,5 +234,47 @@ describe('createLlmClient().generateObject', () => {
     await expect(
       client.generateObject({ model: MODEL, messages: [], schema }),
     ).rejects.toThrow(/OUTPUT_TRUNCATED/);
+  });
+});
+
+describe('createLlmClient().runAgentLoop when a model ignores the forced final tool', () => {
+  it('ends the loop normally with the tokens and conversation so far', async () => {
+    generateText.mockImplementation(async (args: { onStepFinish: (s: unknown) => Promise<void> }) => {
+      await args.onStepFinish({
+        usage: { inputTokens: 40, outputTokens: 5 },
+        response: { messages: [{ role: 'assistant', content: 'exploring' }] },
+      });
+      throw Object.assign(new Error("Model response did not contain a call to the required tool 'report_findings'."), {
+        name: 'AI_ToolChoiceViolationError',
+      });
+    });
+    const result = await createLlmClient().runAgentLoop({
+      model: MODEL,
+      system: 's',
+      prompt: 'p',
+      tools: {},
+      maxSteps: 10,
+      finalTool: 'report_findings',
+    });
+    expect(result).toEqual({
+      usage: { inputTokens: 40, outputTokens: 5 },
+      steps: 1,
+      messages: [
+        { role: 'user', content: 'p' },
+        { role: 'assistant', content: 'exploring' },
+      ],
+    });
+  });
+
+  it('rethrows any other failure with the tokens already spent attached', async () => {
+    generateText.mockImplementation(async (args: { onStepFinish: (s: unknown) => Promise<void> }) => {
+      await args.onStepFinish({ usage: { inputTokens: 7, outputTokens: 3 }, response: { messages: [] } });
+      throw new Error('overloaded');
+    });
+    const err = await createLlmClient()
+      .runAgentLoop({ model: MODEL, system: 's', prompt: 'p', tools: {}, maxSteps: 10, finalTool: 'report_findings' })
+      .catch((e: unknown) => e);
+    expect((err as Error).message).toBe('overloaded');
+    expect(usageOf(err)).toEqual({ inputTokens: 7, outputTokens: 3 });
   });
 });

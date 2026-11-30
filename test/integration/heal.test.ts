@@ -58,12 +58,12 @@ function v1Artifact(entryUrl: string): Artifact {
 }
 
 const V2_SELECTOR_PATCH = {
-  selectors: {
-    productRow: { css: 'li.card-item' },
-    detailName: { css: 'h1.title' },
-    detailPrice: { css: 'em.cost' },
-    detailDesc: { css: 'div.description' },
-  },
+  selectors: [
+    { name: 'productRow', css: 'li.card-item' },
+    { name: 'detailName', css: 'h1.title' },
+    { name: 'detailPrice', css: 'em.cost' },
+    { name: 'detailDesc', css: 'div.description' },
+  ],
   reasoning: 'site was reskinned; data unchanged',
 };
 
@@ -138,22 +138,22 @@ describe('runCrawler + heal', () => {
   it('escalates to scout-lite regeneration when the selector patch fails', async () => {
     site.reskin();
     const badPatch = {
-      selectors: {
-        productRow: { css: 'li.product' }, // unchanged → still broken
-        detailName: { css: 'h1.name' },
-        detailPrice: { css: 'span.price' },
-        detailDesc: { css: 'p.desc' },
-      },
+      selectors: [
+        { name: 'productRow', css: 'li.product' }, // unchanged → still broken
+        { name: 'detailName', css: 'h1.name' },
+        { name: 'detailPrice', css: 'span.price' },
+        { name: 'detailDesc', css: 'p.desc' },
+      ],
       reasoning: 'looks fine to me',
     };
     const goodRegen = {
       engine: 'cheerio',
-      selectors: {
-        productRow: { css: 'li.card-item', description: 'listing rows', expect: 'many' },
-        detailName: { css: 'h1.title', description: 'name', expect: 'one' },
-        detailPrice: { css: 'em.cost', description: 'price', expect: 'one' },
-        detailDesc: { css: 'div.description', description: 'description', expect: 'one' },
-      },
+      selectors: [
+        { name: 'productRow', css: 'li.card-item', description: 'listing rows', expect: 'many' },
+        { name: 'detailName', css: 'h1.title', description: 'name', expect: 'one' },
+        { name: 'detailPrice', css: 'em.cost', description: 'price', expect: 'one' },
+        { name: 'detailDesc', css: 'div.description', description: 'description', expect: 'one' },
+      ],
       inputs: [],
       assertions: [{ kind: 'minItems', schema: 'product', min: 999 }], // must be IGNORED
       code: CRAWL_CODE,
@@ -182,17 +182,17 @@ describe('runCrawler + heal', () => {
   it('throws HealFailedError with all reports when the budget runs out', async () => {
     site.reskin();
     const uselessPatch = {
-      selectors: { productRow: { css: 'li.product' } },
+      selectors: [{ name: 'productRow', css: 'li.product' }],
       reasoning: 'no idea',
     };
     const uselessRegen = {
       engine: 'cheerio',
-      selectors: {
-        productRow: { css: 'li.nothing', description: 'rows', expect: 'many' },
-        detailName: { css: 'h1.name', description: 'name', expect: 'one' },
-        detailPrice: { css: 'span.price', description: 'price', expect: 'one' },
-        detailDesc: { css: 'p.desc', description: 'description', expect: 'one' },
-      },
+      selectors: [
+        { name: 'productRow', css: 'li.nothing', description: 'rows', expect: 'many' },
+        { name: 'detailName', css: 'h1.name', description: 'name', expect: 'one' },
+        { name: 'detailPrice', css: 'span.price', description: 'price', expect: 'one' },
+        { name: 'detailDesc', css: 'p.desc', description: 'description', expect: 'one' },
+      ],
       inputs: [],
       assertions: [],
       code: CRAWL_CODE,

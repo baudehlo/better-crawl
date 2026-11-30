@@ -28,8 +28,10 @@ export function classifyFailure(report: RunReport): FailureClass {
   return 'structural';
 }
 
+// A list, not a name-keyed record: native structured output (Anthropic outputFormat) closes every object schema,
+// so a free-keyed record could only come back empty (see codegenOutputSchema).
 const selectorPatchSchema = z.object({
-  selectors: z.record(z.string(), z.object({ css: z.string().min(1) })),
+  selectors: z.array(z.object({ name: z.string().min(1), css: z.string().min(1) })),
   reasoning: z.string(),
 });
 
@@ -93,7 +95,7 @@ export async function healArtifact(opts: HealOptions): Promise<HealResult> {
   while (budget > 0) {
     budget -= 1;
     opts.emitEvent({ type: 'progress', phase: 'heal', message: 'regenerating crawler code' });
-    const { output, usage } = await runCodegenCall({
+    const { output, usage, assistantContent } = await runCodegenCall({
       llm: opts.llm,
       model: opts.model,
       messages,
@@ -109,7 +111,7 @@ export async function healArtifact(opts: HealOptions): Promise<HealResult> {
     const candidate = assembleHealedArtifact(opts.artifact, output);
     const lintErrors = lintArtifact(candidate, opts.codeChecks);
     if (lintErrors.length > 0) {
-      messages.push({ role: 'assistant', content: JSON.stringify(output) });
+      messages.push({ role: 'assistant', content: assistantContent });
       messages.push({
         role: 'user',
         content: `Static lint failed:\n${lintErrors.map((e) => `- ${e}`).join('\n')}\nReturn the corrected full JSON object.`,
@@ -124,7 +126,7 @@ export async function healArtifact(opts: HealOptions): Promise<HealResult> {
       return { artifact: candidate, outcome };
     }
 
-    messages.push({ role: 'assistant', content: JSON.stringify(output) });
+    messages.push({ role: 'assistant', content: assistantContent });
     messages.push({
       role: 'user',
       content: `${buildFailureDigest(
@@ -208,9 +210,10 @@ async function selectorRepair(opts: HealOptions, freshPage: string | undefined):
     outputTokens: usage.outputTokens,
   });
 
+  const patches = new Map(object.selectors.map((s) => [s.name, s]));
   const selectors: ArtifactManifest['selectors'] = {};
   for (const [name, def] of Object.entries(manifest.selectors)) {
-    const patch = object.selectors[name];
+    const patch = patches.get(name);
     selectors[name] = patch ? { ...def, css: patch.css } : def;
   }
   return new Artifact({ ...manifest, selectors }, opts.artifact.code);

@@ -98,7 +98,7 @@ ${engine === 'playwright' ? PLAYWRIGHT_CTX_API : CHEERIO_CTX_API}
 10. NEVER copy the site's data into the code: no lists of dates, items, names or prices seen while exploring, and no "fallback" values for when parsing fails. The program must read every value from the site on every run — data written into the code replays unchanged after the site changes. When parsing finds nothing, emit nothing.
 
 ## The manifest you return alongside the code
-- "selectors": every selector the code references, with a one-line description and expect: "one" | "many" | "maybe". Reuse the scout's verified selector names/CSS wherever they fit.
+- "selectors": a list with one entry per selector name the code references — { name, css, description, expect: "one" | "many" | "maybe" }. Every name the code passes to a ctx helper must be in this list. Reuse the scout's verified selector names/CSS wherever they fit.
 - "inputs": every ctx.input the code uses ({ name, description, secret, required }).
 - "assertions": what a successful run looks like — at minimum one { kind: "minItems", schema, min } per schema based on the scout's expected counts (use roughly 60% of the expected count as min, to tolerate site variance), plus { kind: "fieldCoverage", schema, field, minRatio } for fields that should almost always be present, and { kind: "urlReached", pattern } for pages the crawl must reach (regex).
 - "notes": one short paragraph on the approach and anything fragile.

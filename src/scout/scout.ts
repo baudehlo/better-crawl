@@ -2,7 +2,7 @@ import type { LanguageModel } from 'ai';
 import { toJsonSchema } from '../json-schema.js';
 import type { CrawlEvent } from '../events.js';
 import { GenerationFailedError, PlaywrightMissingError } from '../errors.js';
-import type { LlmClient, LlmUsage } from '../llm/client.js';
+import { type LlmClient, type LlmUsage, usageOf } from '../llm/client.js';
 import { buildContextOptions, buildLaunchOptions, Net } from '../runtime/net.js';
 import { RobotsCache } from '../runtime/robots.js';
 import { createValidator } from '../runtime/validate.js';
@@ -39,6 +39,9 @@ export interface ScoutRunResult {
   usage: LlmUsage;
   steps: number;
 }
+
+/** Plain follow-up turns asking for report_findings when the loop ended without an accepted one. */
+const FINAL_REPORT_TURNS = 2;
 
 export function buildScoutSystemPrompt(opts: {
   instructions: string;
@@ -129,42 +132,85 @@ export async function runScout(opts: ScoutRunOptions): Promise<ScoutRunResult> {
       inputNames: Object.keys(opts.inputs),
     });
 
-    const { usage, steps } = await opts.llm.runAgentLoop({
-      model: opts.model,
-      system,
-      prompt: `The start URL is: ${opts.url}\n\nBegin by calling navigate on it.`,
-      tools,
-      maxSteps: opts.maxSteps,
-      ...(opts.maxInputTokens !== undefined ? { maxInputTokens: opts.maxInputTokens } : {}),
-      // The only valid exit is an ACCEPTED report_findings — force it near the
-      // step budget so exploration can't silently eat the whole loop.
-      finalTool: 'report_findings',
-      signal: opts.signal,
-      onStepFinish: (step) => {
-        const toolNames = step.toolCalls.map((call) => call.toolName);
-        if (toolNames.length > 0) {
-          opts.emitEvent({
-            type: 'progress',
-            phase: 'scout',
-            message: `scout: ${toolNames.join(', ')}`,
-          });
-        }
-        if (step.text) {
-          opts.emitEvent({
-            type: 'log',
-            level: 'debug',
-            message: `scout reasoning: ${step.text.slice(0, 300)}`,
-          });
-        }
-      },
-    });
+    const onStepFinish = (step: { toolCalls: ReadonlyArray<{ toolName: string }>; text: string }) => {
+      const toolNames = step.toolCalls.map((call) => call.toolName);
+      if (toolNames.length > 0) {
+        opts.emitEvent({
+          type: 'progress',
+          phase: 'scout',
+          message: `scout: ${toolNames.join(', ')}`,
+        });
+      }
+      if (step.text) {
+        opts.emitEvent({
+          type: 'log',
+          level: 'debug',
+          message: `scout reasoning: ${step.text.slice(0, 300)}`,
+        });
+      }
+    };
+    const usage: LlmUsage = { inputTokens: 0, outputTokens: 0 };
+    const count = (spent: LlmUsage) => {
+      usage.inputTokens += spent.inputTokens;
+      usage.outputTokens += spent.outputTokens;
+    };
+    const reportUsage = () =>
+      opts.emitEvent({
+        type: 'llm-usage',
+        phase: 'scout',
+        inputTokens: usage.inputTokens,
+        outputTokens: usage.outputTokens,
+      });
 
-    opts.emitEvent({
-      type: 'llm-usage',
-      phase: 'scout',
-      inputTokens: usage.inputTokens,
-      outputTokens: usage.outputTokens,
-    });
+    let steps = 0;
+    try {
+      const loop = await opts.llm.runAgentLoop({
+        model: opts.model,
+        system,
+        prompt: `The start URL is: ${opts.url}\n\nBegin by calling navigate on it.`,
+        tools,
+        maxSteps: opts.maxSteps,
+        ...(opts.maxInputTokens !== undefined ? { maxInputTokens: opts.maxInputTokens } : {}),
+        // The only valid exit is an ACCEPTED report_findings — force it near the
+        // step budget so exploration can't silently eat the whole loop.
+        finalTool: 'report_findings',
+        signal: opts.signal,
+        onStepFinish,
+      });
+      count(loop.usage);
+      steps = loop.steps;
+
+      // A model that rejects forced tool use (forced turns arrive as 'auto') can stop without reporting. Ask for
+      // the report in plain words, with report_findings as the only tool, so a REJECTED report still gets fixed.
+      let messages = loop.messages;
+      for (let turn = 0; !state.findings && turn < FINAL_REPORT_TURNS; turn++) {
+        const final = await opts.llm.runAgentLoop({
+          model: opts.model,
+          system,
+          messages: [
+            ...messages,
+            {
+              role: 'user',
+              content:
+                'Stop exploring now. Call report_findings with your findings. If it returns REJECTED, fix exactly what it says and call it again.',
+            },
+          ],
+          tools: { report_findings: tools.report_findings } as typeof tools,
+          maxSteps: 3,
+          signal: opts.signal,
+          onStepFinish,
+        });
+        count(final.usage);
+        steps += final.steps;
+        messages = final.messages;
+      }
+    } catch (err) {
+      const spent = usageOf(err);
+      if (spent) count(spent);
+      reportUsage();
+      throw err;
+    }
+    reportUsage();
 
     if (!state.findings) {
       throw new GenerationFailedError(

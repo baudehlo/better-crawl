@@ -78,12 +78,12 @@ const WORKING_CODE = `export default async function crawl(ctx) {
 function codegenOutput(code: string, overrides: Record<string, unknown> = {}): unknown {
   return {
     engine: 'cheerio',
-    selectors: {
-      productRow: { css: 'li.product', description: 'listing rows', expect: 'many' },
-      detailName: { css: 'h1.name', description: 'product name', expect: 'one' },
-      detailPrice: { css: 'span.price', description: 'product price', expect: 'one' },
-      detailDesc: { css: 'p.desc', description: 'product description', expect: 'one' },
-    },
+    selectors: [
+      { name: 'productRow', css: 'li.product', description: 'listing rows', expect: 'many' },
+      { name: 'detailName', css: 'h1.name', description: 'product name', expect: 'one' },
+      { name: 'detailPrice', css: 'span.price', description: 'product price', expect: 'one' },
+      { name: 'detailDesc', css: 'p.desc', description: 'product description', expect: 'one' },
+    ],
     inputs: [],
     assertions: [{ kind: 'minItems', schema: 'product', min: 6 }],
     code,
@@ -161,12 +161,12 @@ describe.skipIf(!hasBrowser)('generateCrawler pipeline (FakeLlm)', () => {
       objects: [
         // attempt 1: wrong detail selectors → items all invalid → assertions fail
         codegenOutput(WORKING_CODE, {
-          selectors: {
-            productRow: { css: 'li.product', description: 'rows', expect: 'many' },
-            detailName: { css: 'h9.nope', description: 'name', expect: 'one' },
-            detailPrice: { css: 'span.price', description: 'price', expect: 'one' },
-            detailDesc: { css: 'p.desc', description: 'description', expect: 'one' },
-          },
+          selectors: [
+            { name: 'productRow', css: 'li.product', description: 'rows', expect: 'many' },
+            { name: 'detailName', css: 'h9.nope', description: 'name', expect: 'one' },
+            { name: 'detailPrice', css: 'span.price', description: 'price', expect: 'one' },
+            { name: 'detailDesc', css: 'p.desc', description: 'description', expect: 'one' },
+          ],
         }),
         codegenOutput(WORKING_CODE),
       ],
@@ -264,14 +264,14 @@ describe.skipIf(!hasBrowser)('generateCrawler pipeline (FakeLlm)', () => {
             { kind: 'minItems', schema: 'extra', min: 0 },
           ],
           inputs: [{ name: 'note', description: 'free-form note', secret: false, required: false }],
-          selectors: {
-            productRow: { css: 'li.product', description: 'listing rows', expect: 'many' },
+          selectors: [
+            { name: 'productRow', css: 'li.product', description: 'listing rows', expect: 'many' },
             // the scout verified this same CSS under the name "productRow"
-            rowsAlias: { css: 'li.product', description: 'renamed rows', expect: 'many' },
-            detailName: { css: 'h1.name', description: 'product name', expect: 'one' },
-            detailPrice: { css: 'span.price', description: 'product price', expect: 'one' },
-            detailDesc: { css: 'p.desc', description: 'product description', expect: 'one' },
-          },
+            { name: 'rowsAlias', css: 'li.product', description: 'renamed rows', expect: 'many' },
+            { name: 'detailName', css: 'h1.name', description: 'product name', expect: 'one' },
+            { name: 'detailPrice', css: 'span.price', description: 'product price', expect: 'one' },
+            { name: 'detailDesc', css: 'p.desc', description: 'product description', expect: 'one' },
+          ],
         }),
       ],
     });

@@ -1,5 +1,6 @@
 import type {
   AgentLoopOptions,
+  AgentLoopResult,
   LlmClient,
   ObjectCallOptions,
 } from '../../src/llm/client.js';
@@ -22,10 +23,10 @@ export class FakeLlm implements LlmClient {
     } = {},
   ) {}
 
-  async runAgentLoop(opts: AgentLoopOptions): Promise<{ usage: typeof USAGE; steps: number }> {
+  async runAgentLoop(opts: AgentLoopOptions): Promise<AgentLoopResult> {
     this.agentCalls.push(opts);
     await this.script.driveAgent?.(opts);
-    return { usage: { ...USAGE }, steps: 1 };
+    return { usage: { ...USAGE }, steps: 1, messages: opts.messages ?? [{ role: 'user', content: opts.prompt ?? '' }] };
   }
 
   async generateObject<T>(opts: ObjectCallOptions<T>): Promise<{ object: T; usage: typeof USAGE }> {

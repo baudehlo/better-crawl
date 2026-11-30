@@ -117,12 +117,12 @@ async function driveReskinScout(tools: ToolSet, siteUrl: string): Promise<void> 
 
 const V2_CODEGEN_OUTPUT = {
   engine: 'cheerio',
-  selectors: {
-    productRow: { css: 'li.card-item', description: 'listing rows', expect: 'many' },
-    detailName: { css: 'h1.title', description: 'name', expect: 'one' },
-    detailPrice: { css: 'em.cost', description: 'price', expect: 'one' },
-    detailDesc: { css: 'div.description', description: 'description', expect: 'one' },
-  },
+  selectors: [
+    { name: 'productRow', css: 'li.card-item', description: 'listing rows', expect: 'many' },
+    { name: 'detailName', css: 'h1.title', description: 'name', expect: 'one' },
+    { name: 'detailPrice', css: 'em.cost', description: 'price', expect: 'one' },
+    { name: 'detailDesc', css: 'div.description', description: 'description', expect: 'one' },
+  ],
   inputs: [],
   assertions: [{ kind: 'minItems', schema: 'product', min: MUTABLE_STORE_PRODUCT_COUNT }],
   code: V1_CODE,
@@ -222,7 +222,7 @@ describe('healArtifact structural repair (no failure page captured)', () => {
           {
             engine: 'cheerio',
             // same name + same css as before → the old sampleText anchor survives
-            selectors: { productRow: { css: 'li.product', description: 'listing rows', expect: 'many' } },
+            selectors: [{ name: 'productRow', css: 'li.product', description: 'listing rows', expect: 'many' }],
             inputs: [],
             assertions: [],
             code: fixedCode,
@@ -275,7 +275,7 @@ describe('healArtifact with a captured failure page', () => {
         objects: [
           {
             engine: 'cheerio',
-            selectors: { productRow: { css: 'li.product', description: 'rows', expect: 'many' } },
+            selectors: [{ name: 'productRow', css: 'li.product', description: 'rows', expect: 'many' }],
             inputs: [],
             assertions: [],
             code: `export default async function crawl(ctx) {
@@ -323,7 +323,7 @@ describe('healArtifact without any fresh page signal', () => {
         // first regen: fails static lint (no export default) → cheap retry
         {
           engine: 'cheerio',
-          selectors: {},
+          selectors: [],
           inputs: [],
           assertions: [],
           code: 'async function crawl(ctx) { /* not exported */ }\n',
@@ -332,7 +332,7 @@ describe('healArtifact without any fresh page signal', () => {
         // second regen: lints clean but the site is still unreachable
         {
           engine: 'cheerio',
-          selectors: {},
+          selectors: [],
           inputs: [],
           assertions: [],
           code: 'export default async function crawl(ctx) { await ctx.fetch(ctx.entryUrl); }\n',

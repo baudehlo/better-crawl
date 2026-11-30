@@ -2,6 +2,7 @@ import {
   generateText,
   Output,
   stepCountIs,
+  ToolChoiceViolationError,
   type LanguageModel,
   type ModelMessage,
   type StepResult,
@@ -18,7 +19,9 @@ export interface LlmUsage {
 export interface AgentLoopOptions {
   model: LanguageModel;
   system: string;
-  prompt: string;
+  /** The opening user prompt — or, to continue an earlier loop, its whole conversation in `messages`. */
+  prompt?: string;
+  messages?: ModelMessage[];
   tools: ToolSet;
   maxSteps: number;
   onStepFinish?: (step: StepResult<ToolSet>) => void | Promise<void>;
@@ -55,6 +58,27 @@ function budgetNearlySpent(steps: ReadonlyArray<{ usage: { inputTokens?: number 
   return inputTokensSpent(steps) + FINAL_TOOL_FORCED_STEPS * lastStep >= maxInputTokens;
 }
 
+export interface AgentLoopResult {
+  usage: LlmUsage;
+  steps: number;
+  /** The whole conversation: the opening prompt (or given messages) and every response message. */
+  messages: ModelMessage[];
+}
+
+/** Tokens an LLM call spent before it failed, when the error carries them (see withUsage). */
+export function usageOf(err: unknown): LlmUsage | undefined {
+  const usage = (err as { usage?: unknown } | null)?.usage;
+  if (usage === null || typeof usage !== 'object') return undefined;
+  return toUsage(usage as { inputTokens?: number; outputTokens?: number });
+}
+
+function withUsage(err: unknown, usage: LlmUsage): unknown {
+  if (err !== null && typeof err === 'object' && (usage.inputTokens > 0 || usage.outputTokens > 0)) {
+    (err as { usage?: LlmUsage }).usage = usage;
+  }
+  return err;
+}
+
 export interface ObjectCallOptions<T> {
   model: LanguageModel;
   messages: ModelMessage[];
@@ -68,8 +92,11 @@ export interface ObjectCallOptions<T> {
  * on one small interface — and tests can inject a scripted fake.
  */
 export interface LlmClient {
-  /** Tool-use agent loop; runs until the model stops calling tools or maxSteps. */
-  runAgentLoop(opts: AgentLoopOptions): Promise<{ usage: LlmUsage; steps: number }>;
+  /**
+   * Tool-use agent loop; runs until the model stops calling tools or maxSteps. Returns the conversation so a caller
+   * can continue it. A model that ignores a forced finalTool ends the loop normally (the caller checks the outcome).
+   */
+  runAgentLoop(opts: AgentLoopOptions): Promise<AgentLoopResult>;
   /** One structured-output call returning a schema-validated object. */
   generateObject<T>(opts: ObjectCallOptions<T>): Promise<{ object: T; usage: LlmUsage }>;
 }
@@ -107,36 +134,59 @@ const ANTHROPIC_PROVIDER_OPTIONS = {
 export function createLlmClient(): LlmClient {
   return {
     async runAgentLoop(opts) {
-      const result = await generateText({
-        model: opts.model,
-        maxRetries: 3,
-        system: opts.system,
-        prompt: opts.prompt,
-        tools: opts.tools,
-        toolChoice: 'auto',
-        stopWhen:
-          opts.maxInputTokens !== undefined
-            ? [stepCountIs(opts.maxSteps), ({ steps }) => inputTokensSpent(steps) >= (opts.maxInputTokens as number)]
-            : stepCountIs(opts.maxSteps),
-        abortSignal: withTimeout(opts.signal, AGENT_LOOP_TIMEOUT_MS),
-        ...(opts.onStepFinish ? { onStepFinish: opts.onStepFinish } : {}),
-        ...(opts.finalTool !== undefined
-          ? {
-              prepareStep: ({ stepNumber, steps }: { stepNumber: number; steps: ReadonlyArray<{ usage: { inputTokens?: number | undefined } }> }) =>
-                stepNumber >= opts.maxSteps - FINAL_TOOL_FORCED_STEPS ||
-                (opts.maxInputTokens !== undefined && budgetNearlySpent(steps, opts.maxInputTokens))
-                  ? { toolChoice: { type: 'tool' as const, toolName: opts.finalTool as string } }
-                  : undefined,
-            }
-          : {}),
-        providerOptions: {
-          anthropic: { cacheControl: { type: 'ephemeral' as const } },
-        },
-      });
-      if (result.finishReason === 'content-filter') {
-        throw new GenerationRefusedError('content filter triggered during the scout phase');
+      const opening: ModelMessage[] = opts.messages ?? [{ role: 'user', content: opts.prompt ?? '' }];
+      // Kept per step, so a failed or cut-short loop still reports what it spent and said.
+      const spent: LlmUsage = { inputTokens: 0, outputTokens: 0 };
+      let responseMessages: ModelMessage[] = [];
+      let steps = 0;
+      let result: Awaited<ReturnType<typeof generateText>> | undefined;
+      try {
+        result = await generateText({
+          model: opts.model,
+          maxRetries: 3,
+          system: opts.system,
+          messages: opening,
+          tools: opts.tools,
+          toolChoice: 'auto',
+          stopWhen:
+            opts.maxInputTokens !== undefined
+              ? [stepCountIs(opts.maxSteps), ({ steps }) => inputTokensSpent(steps) >= (opts.maxInputTokens as number)]
+              : stepCountIs(opts.maxSteps),
+          abortSignal: withTimeout(opts.signal, AGENT_LOOP_TIMEOUT_MS),
+          onStepFinish: async (step) => {
+            steps += 1;
+            spent.inputTokens += step.usage.inputTokens ?? 0;
+            spent.outputTokens += step.usage.outputTokens ?? 0;
+            responseMessages = step.response.messages;
+            await opts.onStepFinish?.(step);
+          },
+          ...(opts.finalTool !== undefined
+            ? {
+                prepareStep: ({ stepNumber, steps }: { stepNumber: number; steps: ReadonlyArray<{ usage: { inputTokens?: number | undefined } }> }) =>
+                  stepNumber >= opts.maxSteps - FINAL_TOOL_FORCED_STEPS ||
+                  (opts.maxInputTokens !== undefined && budgetNearlySpent(steps, opts.maxInputTokens))
+                    ? { toolChoice: { type: 'tool' as const, toolName: opts.finalTool as string } }
+                    : undefined,
+              }
+            : {}),
+          providerOptions: {
+            anthropic: { cacheControl: { type: 'ephemeral' as const } },
+          },
+        });
+      } catch (err) {
+        // Models that reject forced tool use (e.g. claude-sonnet-5-5) get the final tool offered with 'auto'; when
+        // they answer in text instead, the SDK throws. That ends the loop like any other stop: the caller sees no
+        // accepted final call and can continue the conversation.
+        if (opts.finalTool === undefined || !ToolChoiceViolationError.isInstance(err)) throw withUsage(err, spent);
       }
-      return { usage: toUsage(result.totalUsage), steps: result.steps.length };
+      if (result?.finishReason === 'content-filter') {
+        throw withUsage(new GenerationRefusedError('content filter triggered during the scout phase'), spent);
+      }
+      return {
+        usage: result ? toUsage(result.totalUsage) : spent,
+        steps: result ? result.steps.length : steps,
+        messages: [...opening, ...(result ? result.response.messages : responseMessages)],
+      };
     },
 
     async generateObject(opts) {
@@ -155,17 +205,22 @@ export function createLlmClient(): LlmClient {
         // The SDK's schema-mismatch error is generic; repair turns need the
         // actual issues or the model just fails the same way again.
         if (err instanceof Error && err.name === 'AI_NoObjectGeneratedError') {
-          throw invalidObjectError(err);
+          const invalid = invalidObjectError(err);
+          const spent = usageOf(err);
+          throw spent ? withUsage(invalid, spent) : invalid;
         }
         throw err;
       }
       if (result.finishReason === 'content-filter') {
-        throw new GenerationRefusedError('content filter triggered during code generation');
+        throw withUsage(new GenerationRefusedError('content filter triggered during code generation'), toUsage(result.totalUsage));
       }
       if (result.finishReason === 'length') {
-        throw new Error(
-          'OUTPUT_TRUNCATED: the model hit the output-token limit before finishing — ' +
-            'generate shorter code and lean on the ctx helpers',
+        throw withUsage(
+          new Error(
+            'OUTPUT_TRUNCATED: the model hit the output-token limit before finishing — ' +
+              'generate shorter code and lean on the ctx helpers',
+          ),
+          toUsage(result.totalUsage),
         );
       }
       return { object: result.output as never, usage: toUsage(result.totalUsage) };
