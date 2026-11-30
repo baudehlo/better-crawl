@@ -163,6 +163,7 @@ export async function executeArtifact(
   } else {
     const { fn } = await loadCrawlModule(artifact.code, opts.moduleDir);
     let cleanup: (() => Promise<void>) | undefined;
+    let finish: (() => Promise<void>) | undefined;
     let livePage: import('playwright').Page | undefined;
 
     try {
@@ -183,11 +184,14 @@ export async function executeArtifact(
         });
         ctx = session.ctx;
         livePage = session.page;
+        finish = session.finish;
         cleanup = session.close;
       }
       await fn(ctx);
+      await finish?.();
     } catch (err) {
-      if (!(err instanceof EarlyStop)) {
+      if (err instanceof EarlyStop) await finish?.();
+      else {
         const error = err instanceof Error ? err : new Error(String(err));
         runtimeError = {
           message: error.message,

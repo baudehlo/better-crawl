@@ -68,9 +68,10 @@ export interface CommonOptions {
    * Emit a `page` event ({url, html}) after every successful navigation, so
    * the host can run its own passes over raw pages (meta tags, link scans)
    * without a second fetch. Free on the cheerio engine; on playwright each
-   * event costs a page.content() DOM serialization, snapshotted right after
-   * navigation (before any load-more/scroll interactions). Fires during
-   * self-test, replay, and heal runs — not the scout. Default false.
+   * event costs a page.content() DOM serialization, snapshotted when the crawl
+   * leaves the page (goto, click) or ends on it: what the crawl read after its
+   * waits and interactions, not a page its scripts had not drawn yet. Fires
+   * during self-test, replay, and heal runs — not the scout. Default false.
    */
   pageEvents?: boolean;
   /** When set, screenshots are written here and events carry `path` instead of `buffer`. */

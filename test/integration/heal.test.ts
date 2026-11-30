@@ -126,6 +126,10 @@ describe('runCrawler + heal', () => {
     expect(result.artifact.manifest.selectors['productRow']?.css).toBe('li.card-item');
     expect(result.artifact.manifest.selectors['productRow']?.description).toBe('listing rows');
     expect(updates).toHaveLength(1);
+    // the healed artifact names the model that healed it (the stored one was written by 'fake')
+    expect(original.manifest.stats.model).toBe('fake');
+    expect(result.artifact.manifest.stats.model).toBe('fake-model');
+    expect(result.artifact.manifest.stats.generatedAt).not.toBe(original.manifest.stats.generatedAt);
 
     // the repair prompt carried the selector table and the failure
     const repairMessages = fake.objectCalls[0]?.messages;
@@ -177,6 +181,7 @@ describe('runCrawler + heal', () => {
       { kind: 'minItems', schema: 'product', min: 4 },
     ]);
     expect(result.artifact.manifest.engine).toBe('cheerio');
+    expect(result.artifact.manifest.stats.model).toBe('fake-model');
   });
 
   it('throws HealFailedError with all reports when the budget runs out', async () => {

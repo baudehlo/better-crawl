@@ -4,6 +4,7 @@ import { Artifact, type ArtifactManifest } from '../artifact.js';
 import { runCodegenCall, type CodegenOutput } from '../codegen/codegen.js';
 import { buildCodegenSystemPrompt } from '../codegen/prompts.js';
 import { HealFailedError } from '../errors.js';
+import { describeModel } from '../generate.js';
 import type { CrawlEvent } from '../events.js';
 import type { LlmClient } from '../llm/client.js';
 import { condenseHtml } from '../llm/condense.js';
@@ -108,7 +109,7 @@ export async function healArtifact(opts: HealOptions): Promise<HealResult> {
       outputTokens: usage.outputTokens,
     });
 
-    const candidate = assembleHealedArtifact(opts.artifact, output);
+    const candidate = assembleHealedArtifact(opts.artifact, output, opts.model);
     const lintErrors = lintArtifact(candidate, opts.codeChecks);
     if (lintErrors.length > 0) {
       messages.push({ role: 'assistant', content: assistantContent });
@@ -216,7 +217,12 @@ async function selectorRepair(opts: HealOptions, freshPage: string | undefined):
     const patch = patches.get(name);
     selectors[name] = patch ? { ...def, css: patch.css } : def;
   }
-  return new Artifact({ ...manifest, selectors }, opts.artifact.code);
+  return new Artifact({ ...manifest, selectors, stats: healedStats(opts.artifact, opts.model) }, opts.artifact.code);
+}
+
+/** A healed artifact names the model that healed it, so a host can tell it from the one it stored (a hand-written crawler is no longer one). */
+function healedStats(old: Artifact, model: LanguageModel): ArtifactManifest['stats'] {
+  return { ...old.manifest.stats, model: describeModel(model), generatedAt: new Date().toISOString() };
 }
 
 function buildRegenUserMessage(
@@ -259,7 +265,7 @@ ${freshPage ?? '(unavailable)'}
 Keep the same engine (${manifest.engine}) and the same general approach unless the failure says otherwise. Write the corrected crawler now.`;
 }
 
-function assembleHealedArtifact(old: Artifact, output: CodegenOutput): Artifact {
+function assembleHealedArtifact(old: Artifact, output: CodegenOutput, model: LanguageModel): Artifact {
   const selectors: ArtifactManifest['selectors'] = {};
   for (const [name, def] of Object.entries(output.selectors)) {
     const previous = old.manifest.selectors[name];
@@ -278,7 +284,7 @@ function assembleHealedArtifact(old: Artifact, output: CodegenOutput): Artifact 
     // engine and assertions deliberately do NOT drift during scout-lite healing
     selectors,
     inputs: output.inputs,
-    stats: { ...old.manifest.stats, generatedAt: new Date().toISOString() },
+    stats: healedStats(old, model),
   };
   return new Artifact(manifest, output.code);
 }

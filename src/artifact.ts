@@ -31,7 +31,9 @@ export type Assertion =
   | { kind: 'maxDurationMs'; ms: number };
 
 export interface GenerationStats {
+  /** When a model last wrote it: generated, or healed. */
   generatedAt: string;
+  /** The model that last wrote it (a heal puts its own model here). */
   model: string;
   /** Self-test attempts consumed (1 = passed first try). */
   attempts: number;

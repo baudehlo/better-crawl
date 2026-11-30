@@ -53,6 +53,8 @@ export interface PlaywrightSessionOptions {
 export interface PlaywrightSession {
   ctx: PlaywrightCtx;
   page: Page;
+  /** Emit the `page` event of the page the crawl ended on (call when the crawl function returns). */
+  finish: () => Promise<void>;
   close: () => Promise<void>;
 }
 
@@ -123,9 +125,13 @@ export async function createPlaywrightSession(
   const retry = opts.retry ?? resolveRetry(undefined);
 
   // Raw-page events cost a DOM serialization each — best-effort, and only
-  // when the host asked. Snapshot is post-navigation (pre-interaction).
+  // when the host asked. A page is snapshotted when the crawl leaves it (or
+  // ends on it), so the event carries what the crawl read after its waits and
+  // interactions, not a half-drawn page from the moment it loaded.
+  let unsnapshotted = false;
   const emitPageSnapshot = async (): Promise<void> => {
-    if (!shared.pageEvents) return;
+    if (!shared.pageEvents || !unsnapshotted) return;
+    unsnapshotted = false;
     try {
       shared.emitPage(page.url(), await page.content());
     } catch {
@@ -138,19 +144,20 @@ export async function createPlaywrightSession(
     page,
     goto: async (url) => {
       await shared.gate(url);
+      await emitPageSnapshot();
       await gotoWithRetry(page, url, retry, shared);
       shared.recordVisit(page.url());
-      await emitPageSnapshot();
+      unsnapshotted = true;
     },
     click: async (name) => {
       const css = await requireMatch(name);
       const urlBefore = page.url();
+      // The click may leave the page.
+      await emitPageSnapshot();
       await page.locator(css).first().click();
       await page.waitForLoadState('domcontentloaded').catch(() => undefined);
-      if (page.url() !== urlBefore) {
-        shared.recordVisit(page.url());
-        await emitPageSnapshot();
-      }
+      if (page.url() !== urlBefore) shared.recordVisit(page.url());
+      unsnapshotted = true;
     },
     fill: async (name, value) => {
       const css = await requireMatch(name);
@@ -208,6 +215,7 @@ export async function createPlaywrightSession(
   return {
     ctx,
     page,
+    finish: emitPageSnapshot,
     close: async () => {
       if (browser) await browser.close();
     },

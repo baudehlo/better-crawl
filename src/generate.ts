@@ -232,7 +232,7 @@ function failureSummary(result: SelfTestResult): string {
   return parts.join('; ').slice(0, 1_000);
 }
 
-function describeModel(model: GenerateOptions['model']): string {
+export function describeModel(model: GenerateOptions['model']): string {
   if (typeof model === 'string') return model;
   const m = model as { modelId?: string };
   return m.modelId ?? 'unknown-model';

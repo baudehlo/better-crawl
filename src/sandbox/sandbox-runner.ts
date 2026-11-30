@@ -138,6 +138,7 @@ async function run(init: SandboxInit): Promise<void> {
   const runtime = createRemoteRuntime(init);
   let ctx: unknown;
   let cleanup: (() => Promise<void>) | undefined;
+  let finish: (() => Promise<void>) | undefined;
   let livePage: import('playwright').Page | undefined;
 
   if (init.manifest.engine === 'cheerio') {
@@ -160,6 +161,7 @@ async function run(init: SandboxInit): Promise<void> {
     });
     ctx = session.ctx;
     livePage = session.page;
+    finish = session.finish;
     cleanup = session.close;
   }
 
@@ -171,9 +173,11 @@ async function run(init: SandboxInit): Promise<void> {
 
   try {
     await (fn as (c: unknown) => Promise<unknown>)(ctx);
+    await finish?.();
     await sendAndFlush({ type: 'done' });
   } catch (err) {
     if (err instanceof EarlyStop) {
+      await finish?.();
       await sendAndFlush({ type: 'done' });
       return;
     }
