@@ -28,6 +28,7 @@ export interface SandboxInit {
   retry: import('../runtime/net.js').ResolvedRetry;
   /** Playwright engine only: browser server to connect to. */
   wsEndpoint?: string;
+  blockResources?: import('../runtime/block.js').ResolvedBlockResources;
 }
 
 /** Child → parent: request/response calls the parent must execute. */

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Artifact } from '../artifact.js';
 import type { CrawlEvent } from '../events.js';
+import type { ResolvedBlockResources } from '../runtime/block.js';
 import type { PageFetcher } from '../runtime/ctx-cheerio.js';
 import { EarlyStop, type SharedRuntime } from '../runtime/ctx-shared.js';
 import { buildLaunchOptions, type ResolvedRetry } from '../runtime/net.js';
@@ -25,6 +26,7 @@ export interface SandboxRunOptions {
   headers?: Record<string, string> | undefined;
   proxy?: ProxyOptions | undefined;
   browser?: BrowserOptions | undefined;
+  blockResources?: ResolvedBlockResources | undefined;
   retry: ResolvedRetry;
   signal: AbortSignal;
 }
@@ -134,6 +136,7 @@ export async function runSandboxed(
               ...(opts.proxy?.ignoreTlsErrors ? { ignoreTlsErrors: true } : {}),
               retry: opts.retry,
               ...(browserServer ? { wsEndpoint: browserServer.wsEndpoint() } : {}),
+              ...(opts.blockResources !== undefined ? { blockResources: opts.blockResources } : {}),
             };
             child.send(init);
             return;

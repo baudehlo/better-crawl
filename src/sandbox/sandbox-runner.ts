@@ -154,6 +154,7 @@ async function run(init: SandboxInit): Promise<void> {
       screenshots: init.screenshots, // no screenshotDir here: buffers stream to the parent
       ...(init.wsEndpoint !== undefined ? { connectWsEndpoint: init.wsEndpoint } : {}),
       ...(init.headers !== undefined ? { headers: init.headers } : {}),
+      ...(init.blockResources !== undefined ? { blockResources: init.blockResources } : {}),
       // Only ignoreTlsErrors matters for the browser context; the proxy itself
       // was applied when the parent launched the browser server.
       ...(init.ignoreTlsErrors ? { proxy: { server: 'applied-at-launch', ignoreTlsErrors: true } } : {}),

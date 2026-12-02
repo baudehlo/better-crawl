@@ -4,6 +4,7 @@ import { runGeneration } from './generate.js';
 import { CrawlHandle, type HandleController } from './handle.js';
 import { healArtifact } from './heal/heal.js';
 import { createLlmClient } from './llm/client.js';
+import { resolveBlockResources } from './runtime/block.js';
 import { executeArtifact, type ExecuteOptions } from './runtime/execute.js';
 import type { RunOptions, RunResult } from './types.js';
 import { DEFAULT_USER_AGENT } from './version.js';
@@ -27,6 +28,7 @@ async function runReplay(
   ctl: HandleController,
 ): Promise<RunResult> {
   const userAgent = opts.userAgent ?? DEFAULT_USER_AGENT;
+  const blockResources = resolveBlockResources(opts.blockResources);
   const execOpts: ExecuteOptions = {
     ...(opts.schemas !== undefined ? { schemas: opts.schemas } : {}),
     inputs: opts.inputs ?? {},
@@ -45,6 +47,7 @@ async function runReplay(
     ...(opts.headers !== undefined ? { headers: opts.headers } : {}),
     ...(opts.retry !== undefined ? { retry: opts.retry } : {}),
     ...(opts.browser !== undefined ? { browser: opts.browser } : {}),
+    ...(blockResources !== undefined ? { blockResources } : {}),
     phase: 'run',
   };
 
@@ -98,6 +101,7 @@ async function runReplay(
         ...(opts.headers !== undefined ? { headers: opts.headers } : {}),
         ...(opts.retry !== undefined ? { retry: opts.retry } : {}),
         ...(opts.browser !== undefined ? { browser: opts.browser } : {}),
+        ...(opts.blockResources !== undefined ? { blockResources: opts.blockResources } : {}),
         ...(opts.signal !== undefined ? { signal: opts.signal } : {}),
       },
       ctl,

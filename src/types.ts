@@ -51,6 +51,22 @@ export interface BrowserOptions {
   args?: string[];
 }
 
+export interface BlockResourcesOptions {
+  /**
+   * Playwright resource types to abort (`image`, `media`, `font`, `stylesheet`,
+   * `script`, `xhr`, `fetch`, ...). Default DEFAULT_BLOCKED_RESOURCE_TYPES
+   * (image, media, font).
+   */
+  types?: readonly string[];
+  /**
+   * Hosts whose requests are aborted, whatever their type. An entry matches the
+   * host and its subdomains; `host/path` also requires that path prefix.
+   * Default DEFAULT_BLOCKED_HOSTS (analytics, ads, chat widgets, video embeds,
+   * consent banners, captchas, web fonts); spread it to extend, filter it to exempt.
+   */
+  hosts?: readonly string[];
+}
+
 export interface CommonOptions {
   /** Values for the inputs the artifact declares (username, password, ...). */
   inputs?: Record<string, string>;
@@ -62,6 +78,14 @@ export interface CommonOptions {
   retry?: RetryOptions;
   /** Browser launch overrides (playwright engine). */
   browser?: BrowserOptions;
+  /**
+   * Playwright engine: abort requests a crawl does not need, to save bandwidth
+   * (a metered proxy). `true` blocks images, media, fonts, and known tracker and
+   * widget hosts; an object overrides either list. The page's own document is
+   * never blocked. Applies to the scout, self-test, replay, and heal runs.
+   * Screenshots show the page without the blocked resources. Default off.
+   */
+  blockResources?: boolean | BlockResourcesOptions;
   /** Emit screenshot events (playwright engine only). */
   screenshots?: boolean;
   /**

@@ -16,6 +16,7 @@ import type {
 } from '../types.js';
 import { DEFAULT_USER_AGENT } from '../version.js';
 import { CookieFetcher } from './cookie-fetch.js';
+import type { ResolvedBlockResources } from './block.js';
 import { createCheerioCtx } from './ctx-cheerio.js';
 import { EarlyStop, SharedRuntime } from './ctx-shared.js';
 import { loadCrawlModule, writeCrawlModule } from './load-module.js';
@@ -42,6 +43,7 @@ export interface ExecuteOptions {
   headers?: Record<string, string>;
   retry?: RetryOptions;
   browser?: BrowserOptions;
+  blockResources?: ResolvedBlockResources;
 }
 
 export interface ExecuteOutcome {
@@ -150,6 +152,7 @@ export async function executeArtifact(
           headers: opts.headers,
           proxy: opts.proxy,
           browser: opts.browser,
+          blockResources: opts.blockResources,
           retry: net.retry,
           signal,
         },
@@ -180,6 +183,7 @@ export async function executeArtifact(
           ...(opts.proxy !== undefined ? { proxy: opts.proxy } : {}),
           ...(opts.headers !== undefined ? { headers: opts.headers } : {}),
           ...(opts.browser !== undefined ? { browser: opts.browser } : {}),
+          ...(opts.blockResources !== undefined ? { blockResources: opts.blockResources } : {}),
           retry: net.retry,
         });
         ctx = session.ctx;

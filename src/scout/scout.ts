@@ -3,6 +3,7 @@ import { toJsonSchema } from '../json-schema.js';
 import type { CrawlEvent } from '../events.js';
 import { GenerationFailedError, PlaywrightMissingError } from '../errors.js';
 import { type LlmClient, type LlmUsage, usageOf } from '../llm/client.js';
+import { blockContextResources, type ResolvedBlockResources } from '../runtime/block.js';
 import { buildContextOptions, buildLaunchOptions, Net } from '../runtime/net.js';
 import { RobotsCache } from '../runtime/robots.js';
 import { createValidator } from '../runtime/validate.js';
@@ -32,6 +33,7 @@ export interface ScoutRunOptions {
   headers?: Record<string, string>;
   retry?: RetryOptions;
   browser?: BrowserOptions;
+  blockResources?: ResolvedBlockResources;
 }
 
 export interface ScoutRunResult {
@@ -102,6 +104,7 @@ export async function runScout(opts: ScoutRunOptions): Promise<ScoutRunResult> {
     const context = await browser.newContext(
       buildContextOptions(opts.userAgent, opts.headers, opts.proxy),
     );
+    if (opts.blockResources) await blockContextResources(context, opts.blockResources);
     const page = await context.newPage();
 
     const robots = opts.ignoreRobots

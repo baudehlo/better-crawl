@@ -12,6 +12,7 @@ import { buildCodegenSystemPrompt, buildCodegenUserMessage } from './codegen/pro
 import { GenerationFailedError } from './errors.js';
 import { CrawlHandle, type HandleController } from './handle.js';
 import { createLlmClient, type LlmUsage, usageOf } from './llm/client.js';
+import { resolveBlockResources } from './runtime/block.js';
 import { DEFAULT_LIMITS } from './runtime/execute.js';
 import type { ScoutFindings } from './scout/findings.js';
 import { runScout } from './scout/scout.js';
@@ -45,6 +46,7 @@ export async function runGeneration(
     maxPages: opts.limits?.maxPages ?? DEFAULT_LIMITS.maxPages,
     delayMs: opts.limits?.delayMs ?? DEFAULT_LIMITS.delayMs,
   };
+  const blockResources = resolveBlockResources(opts.blockResources);
   const totalUsage: LlmUsage = { inputTokens: 0, outputTokens: 0 };
   const addUsage = (usage: LlmUsage) => {
     totalUsage.inputTokens += usage.inputTokens;
@@ -74,6 +76,7 @@ export async function runGeneration(
     ...(opts.headers !== undefined ? { headers: opts.headers } : {}),
     ...(opts.retry !== undefined ? { retry: opts.retry } : {}),
     ...(opts.browser !== undefined ? { browser: opts.browser } : {}),
+    ...(blockResources !== undefined ? { blockResources } : {}),
   });
   addUsage(scout.usage);
   ctl.emit({
@@ -172,6 +175,7 @@ export async function runGeneration(
       ...(opts.headers !== undefined ? { headers: opts.headers } : {}),
       ...(opts.retry !== undefined ? { retry: opts.retry } : {}),
       ...(opts.browser !== undefined ? { browser: opts.browser } : {}),
+      ...(blockResources !== undefined ? { blockResources } : {}),
       phase: 'selftest',
     }, opts.codeChecks);
     if (result.report) reports.push(result.report);

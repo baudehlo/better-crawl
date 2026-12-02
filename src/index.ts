@@ -25,5 +25,7 @@ export type {
   ProxyOptions,
   RetryOptions,
   BrowserOptions,
+  BlockResourcesOptions,
 } from './types.js';
+export { DEFAULT_BLOCKED_HOSTS, DEFAULT_BLOCKED_RESOURCE_TYPES } from './runtime/block.js';
 export * from './errors.js';

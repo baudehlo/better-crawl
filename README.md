@@ -167,8 +167,26 @@ Both `generateCrawler` and `runCrawler` accept the same networking knobs, applie
 
   // Launch a specific Chromium (e.g. a system browser in Docker) with extra args.
   browser: { executablePath: '/usr/bin/chromium', args: ['--no-sandbox'] },
+
+  // Playwright engine: abort requests a crawl does not need, to save bandwidth on a
+  // metered proxy. Off by default. `true` blocks images, media, and fonts plus known
+  // analytics, ad, chat-widget, video-embed, consent, and captcha hosts.
+  blockResources: true,
 }
 ```
+
+`blockResources` can also take `{ types, hosts }`; each list replaces its default. A host entry matches the host and its subdomains, and `host/path` also requires that path prefix. Spread the exported defaults to extend them, or filter them to let one through:
+
+```ts
+import { DEFAULT_BLOCKED_HOSTS } from 'better-crawl';
+
+blockResources: {
+  types: ['image', 'media', 'font', 'stylesheet'],
+  hosts: [...DEFAULT_BLOCKED_HOSTS.filter((h) => h !== 'maps.googleapis.com'), 'widgets.example.com'],
+}
+```
+
+A page's own document is never blocked. Blocking applies to the scout, self-test, replay, and heal runs, and screenshots show the page without the blocked resources. Check a crawler's output with blocking on before you rely on it: a site may draw its data with a script from a blocked host.
 
 Cloudflare challenges get their own retry schedule: a 403/503 carrying Cloudflare markers (`cf-ray`/`cf-mitigated` headers, a challenge page body) waits 5s doubling to a 300s cap, 4 attempts, independent of the ordinary retry budget. Tune or disable it with `retry.cloudflare` (`false`, or `{ attempts, backoffMs, maxBackoffMs }`). These waits count against `limits.timeoutMs` (10 minutes by default) — raise it for sites that challenge aggressively.
 

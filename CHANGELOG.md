@@ -3,6 +3,14 @@
 All notable changes to better-crawl. npm had 0.3.3 as its latest release; 0.4.0 to 0.5.0 were
 tagged in git history only, so 0.6.0 on npm contains everything below.
 
+## 0.6.1 (2026-12-02)
+
+- **`blockResources` saves bandwidth on the playwright engine** (for example on a metered residential
+  proxy). Off by default. `true` aborts images, media, and fonts, and requests to known analytics, ad,
+  chat-widget, video-embed, consent, and captcha hosts. `{ types, hosts }` replaces either list;
+  `DEFAULT_BLOCKED_RESOURCE_TYPES` and `DEFAULT_BLOCKED_HOSTS` are exported to extend or filter. A
+  page's own document always loads. Applies to the scout, self-test, replay, and heal runs.
+
 ## 0.6.0 (2026-11-30)
 
 Behaviour changes:

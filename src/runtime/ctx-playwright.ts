@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { Browser, Page, Response as PwResponse } from 'playwright';
 import { NoMatchError, PlaywrightMissingError } from '../errors.js';
 import type { BrowserOptions, ProxyOptions } from '../types.js';
+import { blockContextResources, type ResolvedBlockResources } from './block.js';
 import type { CtxBase, EngineRuntime } from './ctx-shared.js';
 import {
   buildContextOptions,
@@ -46,6 +47,8 @@ export interface PlaywrightSessionOptions {
   proxy?: ProxyOptions;
   headers?: Record<string, string>;
   browser?: BrowserOptions;
+  /** Abort these resource types and hosts (not applied to an existingPage). */
+  blockResources?: ResolvedBlockResources;
   /** Resolved retry schedule for goto navigations. Default: resolveRetry(undefined). */
   retry?: ResolvedRetry;
 }
@@ -87,6 +90,7 @@ export async function createPlaywrightSession(
     const context = await browser.newContext(
       buildContextOptions(opts.userAgent, opts.headers, opts.proxy),
     );
+    if (opts.blockResources) await blockContextResources(context, opts.blockResources);
     page = await context.newPage();
   }
 
