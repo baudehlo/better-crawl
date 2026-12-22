@@ -49,6 +49,13 @@ export interface BrowserOptions {
   executablePath?: string;
   /** Extra chromium launch args, e.g. ['--no-sandbox', '--disable-dev-shm-usage']. */
   args?: string[];
+  /**
+   * IANA time zone of every browser context, e.g. 'America/Toronto'. Pages that
+   * format dates in the browser show them in this zone. Default: the host's zone.
+   */
+  timezoneId?: string;
+  /** Browser locale (navigator.language, Intl defaults), e.g. 'en-CA'. Default: playwright's. */
+  locale?: string;
 }
 
 export interface BlockResourcesOptions {

@@ -136,6 +136,7 @@ export async function runSandboxed(
               ...(opts.proxy?.ignoreTlsErrors ? { ignoreTlsErrors: true } : {}),
               retry: opts.retry,
               ...(browserServer ? { wsEndpoint: browserServer.wsEndpoint() } : {}),
+              ...(opts.browser !== undefined ? { browser: opts.browser } : {}),
               ...(opts.blockResources !== undefined ? { blockResources: opts.blockResources } : {}),
             };
             child.send(init);

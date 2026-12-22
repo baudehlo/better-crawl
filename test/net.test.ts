@@ -228,6 +228,16 @@ describe('browser option builders', () => {
       ignoreHTTPSErrors: true,
     });
   });
+
+  it('buildContextOptions forwards the browser time zone and locale, not the launch knobs', () => {
+    expect(
+      buildContextOptions('ua', undefined, undefined, {
+        executablePath: '/usr/bin/chromium',
+        timezoneId: 'America/Toronto',
+        locale: 'en-CA',
+      }),
+    ).toEqual({ userAgent: 'ua', timezoneId: 'America/Toronto', locale: 'en-CA' });
+  });
 });
 
 describe('Net.fetch', () => {

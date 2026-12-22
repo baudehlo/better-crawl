@@ -3,6 +3,14 @@
 All notable changes to better-crawl. npm had 0.3.3 as its latest release; 0.4.0 to 0.5.0 were
 tagged in git history only, so 0.6.0 on npm contains everything below.
 
+## 0.6.2 (2026-12-22)
+
+- **`browser.timezoneId` and `browser.locale` set the browser's time zone and locale** (playwright
+  engine). A page that formats dates or times in the browser shows them in that zone, not the host's:
+  a crawl host running in UTC can read a Toronto site as Toronto shows it with
+  `browser: { timezoneId: 'America/Toronto', locale: 'en-CA' }`. Default unchanged (the host's zone).
+  Applies to the scout, self-test, replay, and heal runs, sandboxed or not.
+
 ## 0.6.1 (2026-12-02)
 
 - **`blockResources` saves bandwidth on the playwright engine** (for example on a metered residential

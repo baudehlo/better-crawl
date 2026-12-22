@@ -102,7 +102,7 @@ export async function runScout(opts: ScoutRunOptions): Promise<ScoutRunResult> {
   );
   try {
     const context = await browser.newContext(
-      buildContextOptions(opts.userAgent, opts.headers, opts.proxy),
+      buildContextOptions(opts.userAgent, opts.headers, opts.proxy, opts.browser),
     );
     if (opts.blockResources) await blockContextResources(context, opts.blockResources);
     const page = await context.newPage();

@@ -324,10 +324,19 @@ export function buildContextOptions(
   userAgent: string,
   headers?: Record<string, string>,
   proxy?: ProxyOptions,
-): { userAgent: string; extraHTTPHeaders?: Record<string, string>; ignoreHTTPSErrors?: boolean } {
+  browser?: BrowserOptions,
+): {
+  userAgent: string;
+  extraHTTPHeaders?: Record<string, string>;
+  ignoreHTTPSErrors?: boolean;
+  timezoneId?: string;
+  locale?: string;
+} {
   return {
     userAgent,
     ...(headers !== undefined ? { extraHTTPHeaders: headers } : {}),
     ...(proxy?.ignoreTlsErrors ? { ignoreHTTPSErrors: true } : {}),
+    ...(browser?.timezoneId !== undefined ? { timezoneId: browser.timezoneId } : {}),
+    ...(browser?.locale !== undefined ? { locale: browser.locale } : {}),
   };
 }

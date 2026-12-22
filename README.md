@@ -166,7 +166,14 @@ Both `generateCrawler` and `runCrawler` accept the same networking knobs, applie
   retry: { attempts: 2, backoffMs: 1_000, maxBackoffMs: 30_000 },
 
   // Launch a specific Chromium (e.g. a system browser in Docker) with extra args.
-  browser: { executablePath: '/usr/bin/chromium', args: ['--no-sandbox'] },
+  // timezoneId and locale set the browser's zone and language: pages that format
+  // dates in the browser show them as a visitor there would (default: the host's zone).
+  browser: {
+    executablePath: '/usr/bin/chromium',
+    args: ['--no-sandbox'],
+    timezoneId: 'America/Toronto',
+    locale: 'en-CA',
+  },
 
   // Playwright engine: abort requests a crawl does not need, to save bandwidth on a
   // metered proxy. Off by default. `true` blocks images, media, and fonts plus known

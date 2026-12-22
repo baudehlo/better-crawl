@@ -88,7 +88,7 @@ export async function createPlaywrightSession(
       ? await pw.chromium.connect(opts.connectWsEndpoint)
       : await pw.chromium.launch(buildLaunchOptions(opts.headless, opts.browser, opts.proxy));
     const context = await browser.newContext(
-      buildContextOptions(opts.userAgent, opts.headers, opts.proxy),
+      buildContextOptions(opts.userAgent, opts.headers, opts.proxy, opts.browser),
     );
     if (opts.blockResources) await blockContextResources(context, opts.blockResources);
     page = await context.newPage();
